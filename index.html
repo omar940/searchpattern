@@ -273,6 +273,7 @@ select,.field{background:var(--btn-off);border:1px solid var(--line);border-radi
           <input type="range" id="vrate" min="0.6" max="2" step="0.1">
           <button class="sm" id="vtest" type="button">Test voice</button>
         </div>
+        <p class="sub" id="vstat" style="margin:10px 0 0"></p>
       </div>
     </div>
     <div class="edbody" id="tplbody">
@@ -334,14 +335,30 @@ function saveUi(){lsSet(LSUI,JSON.stringify(ui))}
 var S={mod:"XR",cat:"Chest",study:null,items:[],idx:-1,visited:{},finished:false};
 
 /* ---------- speech ---------- */
-function say(t){
-  if(!t||!("speechSynthesis" in window))return;
+var curUtt=null;
+function vstat(m){var e=document.getElementById("vstat");if(e)e.textContent=m||""}
+function say(t,diag){
+  if(!t)return;
+  if(!("speechSynthesis" in window)||typeof SpeechSynthesisUtterance==="undefined"){if(diag)vstat("This browser does not support speech synthesis.");return}
   try{
-    speechSynthesis.cancel();
-    var u=new SpeechSynthesisUtterance(t);u.rate=ui.rate;
-    if(ui.voiceURI){var v=speechSynthesis.getVoices().filter(function(x){return x.voiceURI===ui.voiceURI})[0];if(v){u.voice=v;u.lang=v.lang}}
-    speechSynthesis.speak(u);
-  }catch(e){}
+    var ss=speechSynthesis,started=false;
+    if(ss.speaking||ss.pending)ss.cancel();
+    try{ss.resume()}catch(e){}
+    var u=new SpeechSynthesisUtterance(t);u.rate=ui.rate;u.volume=1;u.lang="en-US";
+    var vs=ss.getVoices();
+    if(ui.voiceURI){var v=vs.filter(function(x){return x.voiceURI===ui.voiceURI})[0];if(v){u.voice=v;u.lang=v.lang}}
+    u.onstart=function(){started=true;if(diag)vstat("Playing…")};
+    u.onend=function(){if(diag&&started)vstat("Played OK. If you heard nothing, raise media volume / turn off silent switch.")};
+    u.onerror=function(ev){if(diag)vstat("Speech error: "+((ev&&ev.error)||"unknown"))};
+    curUtt=u;
+    setTimeout(function(){
+      try{ss.speak(u)}catch(e){if(diag)vstat("Speech failed: "+e)}
+      if(diag){
+        if(!vs.length)vstat("No voices reported by this browser.");
+        setTimeout(function(){if(!started)vstat("Nothing started. Check media volume and the silent switch. If you opened this inside the Claude app or artifact view, open the page directly in Chrome/Safari (e.g. the GitHub Pages link).")},2000);
+      }
+    },50);
+  }catch(e){if(diag)vstat("Speech failed: "+e)}
 }
 function speak(t){if(ui.voice)say(t)}
 function fillVoices(){
@@ -365,7 +382,7 @@ function fillVoices(){
   document.getElementById("vsel").onchange=function(){ui.voiceURI=this.value;saveUi();say("Right upper lobe")};
   r.oninput=function(){ui.rate=parseFloat(this.value);document.getElementById("vrv").textContent=ui.rate.toFixed(1)+"x";saveUi()};
   r.onchange=function(){say("Right upper lobe")};
-  document.getElementById("vtest").onclick=function(){say("Right upper lobe arteries")};
+  document.getElementById("vtest").onclick=function(){vstat("Starting…");say("Right upper lobe arteries",true)};
 })();
 
 /* ---------- study matching ---------- */
